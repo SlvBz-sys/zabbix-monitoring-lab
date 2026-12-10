@@ -1,0 +1,5 @@
+.env
+*.log
+*.swp
+.tmp/
+img/*.tmp.png

@@ -1,0 +1,21 @@
+name: compose-check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose file
+        run: docker compose --env-file .env.example config --quiet
+
+      - name: Check bootstrap script
+        run: python3 -m py_compile scripts/bootstrap.py
+
+      - name: Check shell scripts
+        run: sh -n snmp-sim/snmpd-entrypoint.sh

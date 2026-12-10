@@ -1,0 +1,132 @@
+name: zabbix-lab
+
+# Учебный стенд Zabbix 7.0 LTS + PostgreSQL.
+# Четыре наблюдаемых узла: три Linux-агента и одно SNMP-устройство.
+# Веб-интерфейс: http://localhost:8081 (Admin / zabbix).
+
+x-agent-common: &agent-common
+  image: zabbix/zabbix-agent2:alpine-7.0-latest
+  restart: unless-stopped
+  depends_on:
+    zabbix-server:
+      condition: service_started
+  networks: [zbx-net]
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: zbx-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zabbix
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zabbix_lab_pass}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zabbix -d zabbix"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks: [zbx-net]
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-7.0-latest
+    container_name: zbx-server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_SERVER_HOST: db
+      POSTGRES_DB: zabbix
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zabbix_lab_pass}
+      ZBX_STARTPOLLERS: 10
+      ZBX_STARTPOLLERSUNREACHABLE: 2
+    ports:
+      - "10051:10051"
+    networks: [zbx-net]
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
+    container_name: zbx-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      zabbix-server:
+        condition: service_started
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_SERVER_PORT: 10051
+      DB_SERVER_HOST: db
+      POSTGRES_DB: zabbix
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zabbix_lab_pass}
+      PHP_TZ: Europe/Moscow
+    ports:
+      - "8081:8080"
+    networks: [zbx-net]
+
+  agent-linux-1:
+    <<: *agent-common
+    container_name: zbx-agent-1
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_HOSTNAME: linux-web-01
+      ZBX_SERVER_ACTIVE: zabbix-server
+
+  agent-linux-2:
+    <<: *agent-common
+    container_name: zbx-agent-2
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_HOSTNAME: linux-db-01
+      ZBX_SERVER_ACTIVE: zabbix-server
+
+  agent-linux-3:
+    <<: *agent-common
+    container_name: zbx-agent-3
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_HOSTNAME: linux-app-01
+      ZBX_SERVER_ACTIVE: zabbix-server
+
+  # Агент для самого сервера Zabbix: делит сетевое пространство с контейнером
+  # сервера (network_mode: service:...), поэтому встроенный хост "Zabbix server"
+  # с интерфейсом 127.0.0.1:10050 сразу становится доступным.
+  agent-server:
+    image: zabbix/zabbix-agent2:alpine-7.0-latest
+    container_name: zbx-agent-server
+    restart: unless-stopped
+    network_mode: "service:zabbix-server"
+    depends_on:
+      zabbix-server:
+        condition: service_started
+    environment:
+      ZBX_SERVER_HOST: 127.0.0.1
+      ZBX_HOSTNAME: Zabbix server
+      ZBX_SERVER_ACTIVE: 127.0.0.1
+
+  # Имитация сетевого устройства (коммутатор/роутер) с SNMP v2c.
+  snmp-sim:
+    build: ./snmp-sim
+    container_name: zbx-snmp-sim
+    restart: unless-stopped
+    environment:
+      SNMP_COMMUNITY: ${SNMP_COMMUNITY:-labpublic}
+    ports:
+      - "1161:161/udp"
+    networks: [zbx-net]
+
+volumes:
+  db-data:
+
+networks:
+  zbx-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
