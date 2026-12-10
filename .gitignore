@@ -3,3 +3,6 @@
 *.swp
 .tmp/
 img/*.tmp.png
+
+__pycache__/
+*.pyc
