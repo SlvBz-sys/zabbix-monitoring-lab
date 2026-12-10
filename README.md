@@ -1,5 +1,7 @@
 # zabbix-monitoring-lab
 
+[![compose-check](https://github.com/SlvBz-sys/zabbix-monitoring-lab/actions/workflows/compose-check.yml/badge.svg)](https://github.com/SlvBz-sys/zabbix-monitoring-lab/actions/workflows/compose-check.yml)
+
 Учебный стенд мониторинга: Zabbix 7.0 LTS + PostgreSQL 16 в Docker Compose.
 Пять наблюдаемых узлов, пассивные проверки через агентов, опрос сетевого
 устройства по SNMP v2c и автоматическая настройка через API.
